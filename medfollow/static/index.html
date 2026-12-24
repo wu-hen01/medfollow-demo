@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="随访小助手：病历结构化抽取、工具调用轨迹与 SQLite 随访排期的本地医疗 Agent Demo。">
+  <title>随访小助手 · 医疗 Agent Demo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230E7C66'/%3E%3Cpath d='M5 17h6l2.5-6 4 12 2.5-6h7' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-a" aria-hidden="true"></div>
+  <div class="ambient ambient-b" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="随访小助手首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="currentColor"/><path d="M7 21.5h7l3.2-8 5 16 3.3-8H33" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">随访小助手</span>
+        <span class="brand-sub">MEDFOLLOW AGENT · 医疗随访工作台</span>
+      </span>
+    </a>
+    <div class="topbar-right">
+      <span class="status-pill is-ok" id="dbPill"><span class="dot" aria-hidden="true"></span>SQLite 已连接</span>
+      <span class="status-pill" id="llmPill"><span class="dot" aria-hidden="true"></span>检测中…</span>
+      <a class="docs-link" href="/docs" target="_blank" rel="noopener">API 文档 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">STRUCTURED CARE · 结构化随访</p>
+        <h1>把一段病历，变成<br><span class="accent">一次不会遗忘的随访。</span></h1>
+        <p class="hero-lead">抽取病历字段 → 依次调用建档、存储、排期工具 → 写入 SQLite。<br class="desktop-break">每一步都有结构化结果，也都留痕、可审阅。</p>
+      </div>
+      <ol class="hero-flow" aria-label="Agent 处理流程">
+        <li>
+          <span class="flow-num">01</span>
+          <span class="flow-title">字段抽取</span>
+          <span class="flow-desc">患者 · 诊断 · 用药 · 随访</span>
+        </li>
+        <li class="flow-arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 12h15m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </li>
+        <li>
+          <span class="flow-num">02</span>
+          <span class="flow-title">工具调用</span>
+          <span class="flow-desc">建档 · 存储 · 创建提醒</span>
+        </li>
+        <li class="flow-arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 12h15m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </li>
+        <li>
+          <span class="flow-num">03</span>
+          <span class="flow-title">随访排期</span>
+          <span class="flow-desc">到期待办 · 完成闭环</span>
+        </li>
+      </ol>
+    </section>
+
+    <section class="stats-grid" aria-label="随访统计">
+      <article class="stat-card">
+        <span class="stat-icon tone-teal" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM20 19v-1.5a3.5 3.5 0 0 0-2.6-3.4M15.4 4.2a3.5 3.5 0 0 1 0 6.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <div class="stat-body">
+          <span class="stat-label">患者档案</span>
+          <strong class="stat-value" id="statPatients">0</strong>
+          <span class="stat-note">按姓名 + 手机号去重</span>
+        </div>
+      </article>
+      <article class="stat-card">
+        <span class="stat-icon tone-amber" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <div class="stat-body">
+          <span class="stat-label">待随访</span>
+          <strong class="stat-value" id="statPending">0</strong>
+          <span class="stat-note" id="statPendingNote">含逾期提醒</span>
+        </div>
+      </article>
+      <article class="stat-card">
+        <span class="stat-icon tone-red" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 9v4m0 3.5h.01M10.3 3.9 2.4 17.5A1.8 1.8 0 0 0 4 20.2h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <div class="stat-body">
+          <span class="stat-label">已逾期</span>
+          <strong class="stat-value" id="statOverdue">0</strong>
+          <span class="stat-note">应随访日期早于今天</span>
+        </div>
+      </article>
+      <article class="stat-card">
+        <span class="stat-icon tone-green" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <div class="stat-body">
+          <span class="stat-label">已完成</span>
+          <strong class="stat-value" id="statCompleted">0</strong>
+          <span class="stat-note">已闭环的随访</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="workspace" aria-label="Agent 工作区">
+      <article class="card input-card">
+        <header class="card-head">
+          <div>
+            <p class="step-label">01 / 录入</p>
+            <h2>粘贴一段病历文本</h2>
+          </div>
+          <label class="switch-field" title="使用虚构示例快速体验">
+            <span class="switch-label">示例</span>
+            <select id="sampleSelect" class="select" aria-label="选择示例病历">
+              <option value="">选择示例病历…</option>
+            </select>
+          </label>
+        </header>
+
+        <div class="sample-pills" id="samplePills" role="group" aria-label="示例病历快捷选择"></div>
+
+        <form id="runForm" novalidate>
+          <div class="textarea-wrap">
+            <textarea id="recordText" name="text" rows="9" spellcheck="false" autocomplete="off"
+              placeholder="粘贴门诊病历、出院小结或随访记录。&#10;&#10;例如：患者张伟，男，52岁，手机13800001234。2026-12-20就诊于内分泌科，诊断：2型糖尿病……2周后复查糖化血红蛋白。"></textarea>
+            <div class="textarea-foot">
+              <span class="hint"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4m0 3.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>只从原文抽取，不推断诊断或更改用药</span>
+              <span class="counter"><span id="charCount">0</span> / 5000</span>
+            </div>
+          </div>
+
+          <fieldset class="mode-field">
+            <legend>运行模式</legend>
+            <div class="mode-options" role="radiogroup" aria-label="运行模式">
+              <label class="mode-option is-active" id="modeRuleLabel">
+                <input type="radio" name="mode" value="rule" checked>
+                <span class="mode-radio" aria-hidden="true"></span>
+                <span class="mode-copy">
+                  <span class="mode-title">本地规则 <em>离线可用</em></span>
+                  <span class="mode-desc">确定式正则抽取，零 API Key</span>
+                </span>
+              </label>
+              <label class="mode-option" id="modeLlmLabel">
+                <input type="radio" name="mode" value="llm" id="modeLlmRadio" disabled>
+                <span class="mode-radio" aria-hidden="true"></span>
+                <span class="mode-copy">
+                  <span class="mode-title">LLM 增强 <em id="llmModeBadge">未配置</em></span>
+                  <span class="mode-desc" id="llmModeDesc">在 .env 中配置 API Key 后可用</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="form-error" id="formError" role="alert" hidden>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 9v4m0 3.5h.01M10.3 3.9 2.4 17.5A1.8 1.8 0 0 0 4 20.2h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="formErrorText"></span>
+          </div>
+
+          <button type="submit" class="btn-primary" id="runBtn">
+            <span class="btn-label">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 14 9l5.5 2-5.5 2-2 5.5-2-5.5L4.5 11 10 9l2-5.5ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16ZM5 3l.7 1.8L7.5 5.5 5.7 6.2 5 8l-.7-1.8L2.5 5.5l1.8-.7L5 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              <span id="runBtnText">运行 Agent</span>
+            </span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+          <p class="privacy-note">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2M6 10h12a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 18 21H6a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 6 10Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            数据仅保存在本机 SQLite；所有示例均为虚构。同一份文本重复提交不会重复建档或排期。
+          </p>
+        </form>
+      </article>
+
+      <article class="card result-card" id="resultCard" aria-live="polite">
+        <header class="card-head">
+          <div>
+            <p class="step-label">02 / 结果</p>
+            <h2>Agent 运行结果</h2>
+          </div>
+          <div class="run-meta" id="runMeta" hidden></div>
+        </header>
+        <div id="resultBody" class="result-body">
+          <div class="empty-state">
+            <div class="empty-visual" aria-hidden="true">
+              <span class="empty-ring ring-one"></span>
+              <span class="empty-ring ring-two"></span>
+              <span class="empty-core">
+                <svg viewBox="0 0 40 40" fill="none"><path d="M6 21h7l3-8 6 15 3-7h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+            <h3>还没有运行记录</h3>
+            <p>从左侧选择一个示例病历，或粘贴你自己的文本，<br>点击「运行 Agent」查看抽取字段与工具调用轨迹。</p>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="card board" aria-labelledby="boardTitle">
+      <header class="board-head">
+        <div>
+          <p class="step-label">03 / 随访工作台</p>
+          <h2 id="boardTitle">待办与排期</h2>
+          <p class="board-sub">逾期状态按今天（<span id="todayLabel">—</span>）计算。这里的提醒仅作站内演示，不会真实发送。</p>
+        </div>
+        <div class="board-actions">
+          <button type="button" class="btn-ghost" id="refreshBtn">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-3M4 4v4h4M4 13a8 8 0 0 0 14.6 3M20 20v-4h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>刷新</span>
+          </button>
+          <button type="button" class="btn-soft" id="seedBtn">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>载入示例数据</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="filter-bar" id="filterBar" role="tablist" aria-label="筛选提醒">
+        <button type="button" class="filter-chip is-active" data-filter="all" role="tab" aria-selected="true">全部 <span class="chip-count" id="countAll">0</span></button>
+        <button type="button" class="filter-chip" data-filter="pending" role="tab" aria-selected="false">待随访 <span class="chip-count" id="countPending">0</span></button>
+        <button type="button" class="filter-chip" data-filter="overdue" role="tab" aria-selected="false">已逾期 <span class="chip-count" id="countOverdue">0</span></button>
+        <button type="button" class="filter-chip" data-filter="done" role="tab" aria-selected="false">已完成 <span class="chip-count" id="countDone">0</span></button>
+      </div>
+
+      <div id="reminderList" class="reminder-list"></div>
+
+      <div id="unscheduledSection" class="unscheduled-section" hidden>
+        <div class="section-title-row">
+          <h3>待人工排期 <span class="soft-count" id="unscheduledCount">0</span></h3>
+          <p>以下病历缺少明确随访时间，系统不会擅自编造日期。</p>
+        </div>
+        <div id="unscheduledList" class="unscheduled-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span class="footer-brand">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 13h4l2-5 4 9 2-4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      随访小助手 · 医疗 Agent Demo
+    </span>
+    <span>演示用途 · 虚构数据 · 不提供医疗诊断，不真实发送提醒</span>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span class="toast-dot" aria-hidden="true"></span>
+    <span id="toastText"></span>
+  </div>
+
+  <noscript><div class="noscript">此工作台需要启用 JavaScript 才能运行。</div></noscript>
+</body>
+</html>
